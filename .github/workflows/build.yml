@@ -44,8 +44,11 @@ jobs:
           git clone https://github.com/Matheus-TestUser1/twrp_android_device_samsung_a13x.git -b android-12.1-clean device/samsung/a13x || \
           git clone https://github.com/twrpdtgen/android_device_samsung_a13x.git device/samsung/a13x
           
-          # Create missing system.prop if required by build system
+          # Create missing prop files if required by build system
           touch device/samsung/a13x/system.prop
+          touch device/samsung/a13x/vendor.prop
+          touch device/samsung/a13x/product.prop
+          touch device/samsung/a13x/system_ext.prop
 
       - name: Build Recovery Image
         run: |
