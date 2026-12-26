@@ -56,8 +56,7 @@ jobs:
             apt-get update && apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 make sudo sed findutils
             cd /root/twrp
             
-            find frameworks/native -name \"Android.*\" -o -name \"*.bp\" | xargs sed -i 's/--fatal-warnings/--no-fatal-warnings/g' || true
-            find system/core -name \"Android.*\" -o -name \"*.bp\" | xargs sed -i 's/--fatal-warnings/--no-fatal-warnings/g' || true
+            sed -i '/version_script/d' frameworks/native/libs/binder/Android.bp || true
             
             export ALLOW_MISSING_DEPENDENCIES=true
             export BUILD_BROKEN_DUP_RULES=true
