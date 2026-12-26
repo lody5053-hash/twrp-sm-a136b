@@ -21,9 +21,9 @@ jobs:
           sudo apt-get update
           df -h
 
-      - name: Install Build Dependencies
+      - name: Install Build Dependencies on Host
         run: |
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 repo
+          sudo apt-get install -y curl git python3 repo
 
       - name: Configure Git
         run: |
@@ -37,36 +37,31 @@ jobs:
           repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-12.1
           repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j$(nproc --all)
 
-      - name: Clone Device Tree
+      - name: Clone Device Tree and Prep Props
         run: |
           cd ~/twrp
           mkdir -p device/samsung
           git clone https://github.com/Matheus-TestUser1/twrp_android_device_samsung_a13x.git -b android-12.1-clean device/samsung/a13x || \
           git clone https://github.com/twrpdtgen/android_device_samsung_a13x.git device/samsung/a13x
           
-          # Create missing prop files if required by build system
           touch device/samsung/a13x/system.prop
           touch device/samsung/a13x/vendor.prop
           touch device/samsung/a13x/product.prop
           touch device/samsung/a13x/system_ext.prop
 
-      - name: Build Recovery Image
+      - name: Build Recovery Image inside Ubuntu 20.04 Container
         run: |
-          cd ~/twrp
-          echo "=== AndroidProducts.mk ==="
-          cat device/samsung/a13x/AndroidProducts.mk || true
-          
-          export ALLOW_MISSING_DEPENDENCIES=true
-          source build/envsetup.sh
-          
-          LUNCH_TARGET="twrp_a13x-eng"
-          if grep -q "omni_a13x" device/samsung/a13x/AndroidProducts.mk; then
-            LUNCH_TARGET="omni_a13x-eng"
-          fi
-          echo "Using lunch target: $LUNCH_TARGET"
-          
-          lunch $LUNCH_TARGET
-          mka recoveryimage -j$(nproc --all)
+          docker run --rm -v /home/runner/twrp:/root/twrp ubuntu:20.04 bash -c "
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update && apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 make sudo
+            cd /root/twrp
+            export ALLOW_MISSING_DEPENDENCIES=true
+            export BUILD_BROKEN_DUP_RULES=true
+            export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
+            source build/envsetup.sh
+            lunch twrp_a13x-eng
+            mka recoveryimage -j$(nproc --all)
+          "
 
       - name: Package Odin Tarball
         run: |
