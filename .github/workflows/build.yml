@@ -1,0 +1,86 @@
+name: Build TWRP 12.1 for Samsung Galaxy A13 5G (SM-A136B)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
+          sudo docker rmi $(sudo docker image ls -aq) >/dev/null 2>&1 || true
+          sudo apt-get remove -y '^dotnet-*' '^llvm-*' '^php-*' '^mongodb-*' \
+            azure-cli google-cloud-cli google-chrome-stable firefox powershell snapd || true
+          sudo apt-get update
+          df -h
+
+      - name: Install Build Dependencies
+        run: |
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 repo
+
+      - name: Configure Git
+        run: |
+          git config --global user.name "Builder Bot"
+          git config --global user.email "builder@bot.local"
+
+      - name: Initialize Repo and Sync Manifest
+        run: |
+          mkdir -p ~/twrp
+          cd ~/twrp
+          repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-12.1
+          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j$(nproc --all)
+
+      - name: Clone Device Tree
+        run: |
+          cd ~/twrp
+          mkdir -p device/samsung
+          git clone https://github.com/Matheus-TestUser1/twrp_android_device_samsung_a13x.git -b android-12.1-clean device/samsung/a13x || \
+          git clone https://github.com/twrpdtgen/android_device_samsung_a13x.git device/samsung/a13x
+
+      - name: Build Recovery Image
+        run: |
+          cd ~/twrp
+          echo "=== AndroidProducts.mk ==="
+          cat device/samsung/a13x/AndroidProducts.mk || true
+          
+          export ALLOW_MISSING_DEPENDENCIES=true
+          source build/envsetup.sh
+          
+          LUNCH_TARGET="twrp_a13x-eng"
+          if grep -q "omni_a13x" device/samsung/a13x/AndroidProducts.mk; then
+            LUNCH_TARGET="omni_a13x-eng"
+          fi
+          echo "Using lunch target: $LUNCH_TARGET"
+          
+          lunch $LUNCH_TARGET
+          mka recoveryimage -j$(nproc --all)
+
+      - name: Package Odin Tarball
+        run: |
+          cd ~/twrp
+          REC_IMG=$(find out/target/product -name "recovery.img" | head -n 1)
+          if [ -z "$REC_IMG" ]; then
+            echo "recovery.img not found!"
+            exit 1
+          fi
+          echo "Found recovery.img at $REC_IMG"
+          cp "$REC_IMG" ~/recovery.img
+          
+          cd ~
+          tar -H ustar -cf twrp-a136b.tar recovery.img
+          ls -lh recovery.img twrp-a136b.tar
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: twrp-sm-a136b-artifacts
+          path: |
+            /home/runner/recovery.img
+            /home/runner/twrp-a136b.tar
